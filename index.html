@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pillar Health Monitoring System</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'Arial', sans-serif;
+            color: white;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            text-align: center;
+        }
+        
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .subtitle {
+            font-size: 1.2rem;
+            margin-bottom: 30px;
+            opacity: 0.9;
+        }
+        
+        #canvas {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.2);
+            margin: 20px auto;
+            display: block;
+        }
+        
+        .controls {
+            margin-top: 20px;
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        
+        button {
+            padding: 12px 25px;
+            font-size: 1rem;
+            border: none;
+            border-radius: 25px;
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        
+        button:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        
+        button.active {
+            background: #4CAF50;
+            transform: scale(0.95);
+        }
+        
+        .status-panel {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 20px;
+            margin-top: 20px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .sensor-readings {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        
+        .reading {
+            background: rgba(255, 255, 255, 0.15);
+            padding: 15px;
+            border-radius: 10px;
+            border-left: 4px solid #4CAF50;
+        }
+        
+        .reading.warning {
+            border-left-color: #ff9800;
+        }
+        
+        .reading.danger {
+            border-left-color: #f44336;
+        }
+        
+        .reading h4 {
+            margin: 0 0 8px 0;
+            font-size: 1rem;
+        }
+        
+        .reading .value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin: 5px 0;
+        }
+        
+        .reading .unit {
+            font-size: 0.9rem;
+            opacity: 0.8;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Pillar Health Monitoring System</h1>
+        <p class="subtitle">Real-time structural monitoring with IoT sensors and cloud analytics</p>
+        
+        <canvas id="canvas" width="1100" height="600"></canvas>
+        
+        <div class="controls">
+            <button id="playBtn">▶ Start Monitoring</button>
+            <button id="pauseBtn">⏸ Pause</button>
+            <button id="resetBtn">↻ Reset</button>
+            <button id="alertBtn">⚠ Trigger Alert</button>
+        </div>
+        
+        <div class="status-panel">
+            <h3>System Status: <span id="systemStatus">Online</span></h3>
+            <div class="sensor-readings">
+                <div class="reading" id="ultrasonicReading">
+                    <h4>Ultrasonic Sensor</h4>
+                    <div class="value" id="ultrasonicValue">0.0</div>
+                    <div class="unit">mm displacement</div>
+                </div>
+                <div class="reading" id="strainReading">
+                    <h4>Strain Gauge</h4>
+                    <div class="value" id="strainValue">0.0</div>
+                    <div class="unit">µε micro-strain</div>
+                </div>
+                <div class="reading" id="vibrationReading">
+                    <h4>Vibration Sensor</h4>
+                    <div class="value" id="vibrationValue">0.0</div>
+                    <div class="unit">Hz frequency</div>
+                </div>
+                <div class="reading" id="alertsReading">
+                    <h4>Active Alerts</h4>
+                    <div class="value" id="alertsValue">0</div>
+                    <div class="unit">notifications sent</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        let animationId;
+        let time = 0;
+        let isPlaying = false;
+        let alertMode = false;
+        let alertCount = 0;
+        
+        // Sensor data simulation
+        let ultrasonicValue = 0;
+        let strainValue = 0;
+        let vibrationValue = 0;
+        
+        // Animation particles for data transmission
+        const dataPackets = [];
+        const alertNotifications = [];
+        
+        class DataPacket {
+            constructor(startX, startY, endX, endY, type) {
+                this.x = startX;
+                this.y = startY;
+                this.startX = startX;
+                this.startY = startY;
+                this.endX = endX;
+                this.endY = endY;
+                this.progress = 0;
+                this.speed = 0.02;
+                this.type = type;
+                this.size = 4;
+            }
+            
+            update() {
+                this.progress += this.speed;
+                if (this.progress >= 1) {
+                    this.progress = 0;
+                }
+                
+                // Smooth curve animation
+                const t = this.progress;
+                const curveHeight = -50;
+                const midX = (this.startX + this.endX) / 2;
+                const midY = (this.startY + this.endY) / 2 + curveHeight;
+                
+                // Bezier curve calculation
+                this.x = Math.pow(1-t, 2) * this.startX + 2*(1-t)*t * midX + Math.pow(t, 2) * this.endX;
+                this.y = Math.pow(1-t, 2) * this.startY + 2*(1-t)*t * midY + Math.pow(t, 2) * this.endY;
+            }
+            
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = 1 - this.progress;
+                
+                // Glowing effect
+                ctx.shadowColor = this.type === 'alert' ? '#ff4444' : '#00aaff';
+                ctx.shadowBlur = 10;
+                
+                ctx.fillStyle = this.type === 'alert' ? '#ff4444' : '#00aaff';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+        
+        class AlertNotification {
+            constructor(x, y, type) {
+                this.x = x;
+                this.y = y;
+                this.startY = y;
+                this.type = type;
+                this.scale = 0;
+                this.opacity = 1;
+                this.life = 0;
+                this.maxLife = 120;
+            }
+            
+            update() {
+                this.life++;
+                if (this.life < 20) {
+                    this.scale = this.life / 20;
+                } else if (this.life > this.maxLife - 30) {
+                    this.opacity = (this.maxLife - this.life) / 30;
+                }
+                this.y = this.startY - (this.life * 0.5);
+            }
+            
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.opacity;
+                ctx.translate(this.x, this.y);
+                ctx.scale(this.scale, this.scale);
+                
+                // Alert icon
+                ctx.fillStyle = '#ff4444';
+                ctx.font = '24px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('⚠', 0, 8);
+                
+                // Alert text
+                ctx.fillStyle = '#333';
+                ctx.font = '12px Arial';
+                ctx.fillText(this.type, 0, 25);
+                
+                ctx.restore();
+            }
+            
+            isDead() {
+                return this.life >= this.maxLife;
+            }
+        }
+        
+        function drawPillarSensors() {
+            // Pillar background
+            ctx.fillStyle = '#f0f0f0';
+            ctx.fillRect(50, 50, 280, 500);
+            
+            // Pillar border
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(50, 50, 280, 500);
+            
+            // Title
+            ctx.fillStyle = '#333';
+            ctx.font = 'bold 18px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('PILLAR SENSORS', 190, 80);
+            
+            // Ultrasonic Sensor
+            drawSensor(80, 120, 'Ultrasonic', ultrasonicValue.toFixed(1), alertMode && ultrasonicValue > 5);
+            
+            // Strain Gauge
+            drawSensor(80, 220, 'Strain Gauge', strainValue.toFixed(0), alertMode && strainValue > 800);
+            
+            // Vibration Sensor
+            drawSensor(80, 320, 'Vibration', vibrationValue.toFixed(1), alertMode && vibrationValue > 15);
+            
+            // ESP32/Arduino
+            ctx.fillStyle = '#4CAF50';
+            ctx.fillRect(120, 420, 100, 60);
+            ctx.fillStyle = 'white';
+            ctx.font = '12px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('ESP32 /', 170, 440);
+            ctx.fillText('Arduino', 170, 455);
+        }
+        
+        function drawSensor(x, y, name, value, isAlert) {
+            // Sensor box
+            ctx.fillStyle = isAlert ? '#ffebee' : 'white';
+            ctx.fillRect(x, y, 180, 60);
+            ctx.strokeStyle = isAlert ? '#f44336' : '#ddd';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x, y, 180, 60);
+            
+            // Sensor icon (waveform)
+            ctx.strokeStyle = isAlert ? '#f44336' : '#4CAF50';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let i = 0; i < 40; i++) {
+                const waveX = x + 20 + i;
+                const waveY = y + 25 + Math.sin((time + i) * 0.3) * 5;
+                if (i === 0) ctx.moveTo(waveX, waveY);
+                else ctx.lineTo(waveX, waveY);
+            }
+            ctx.stroke();
+            
+            // Sensor name
+            ctx.fillStyle = '#333';
+            ctx.font = '12px Arial';
+            ctx.textAlign = 'left';
+            ctx.fillText(name, x + 10, y + 50);
+            
+            // Sensor value
+            ctx.font = 'bold 14px Arial';
+            ctx.textAlign = 'right';
+            ctx.fillText(value, x + 170, y + 50);
+        }
+        
+        function drawCloudPlatform() {
+            // Cloud background
+            ctx.fillStyle = '#e8f5e8';
+            ctx.fillRect(450, 150, 280, 300);
+            
+            // Cloud border
+            ctx.strokeStyle = '#4CAF50';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(450, 150, 280, 300);
+            
+            // Title
+            ctx.fillStyle = '#333';
+            ctx.font = 'bold 18px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('CLOUD PLATFORM', 590, 180);
+            
+            // Data Storage icon
+            ctx.fillStyle = '#666';
+            ctx.fillRect(480, 200, 60, 40);
+            ctx.fillRect(485, 195, 50, 10);
+            ctx.fillRect(485, 245, 50, 10);
+            ctx.fillStyle = 'white';
+            ctx.font = '10px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('Data', 510, 215);
+            ctx.fillText('Storage', 510, 230);
+            
+            // Data Analysis chart
+            ctx.strokeStyle = '#4CAF50';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < 5; i++) {
+                const barHeight = 20 + Math.sin(time * 0.1 + i) * 15;
+                ctx.fillStyle = '#4CAF50';
+                ctx.fillRect(570 + i * 15, 240 - barHeight, 10, barHeight);
+            }
+            ctx.fillStyle = '#333';
+            ctx.font = '10px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('Data Analysis', 595, 260);
+            
+            // Data Logging
+            ctx.fillStyle = 'white';
+            ctx.fillRect(480, 280, 80, 60);
+            ctx.strokeStyle = '#ddd';
+            ctx.strokeRect(480, 280, 80, 60);
+            
+            // Log lines
+            for (let i = 0; i < 5; i++) {
+                ctx.fillStyle = '#333';
+                ctx.fillRect(490, 290 + i * 8, 60, 2);
+            }
+            ctx.fillStyle = '#333';
+            ctx.font = '10px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('Data Logging', 520, 355);
+            
+            // Continuous Monitoring wave
+            ctx.strokeStyle = '#4CAF50';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let i = 0; i < 60; i++) {
+                const waveX = 580 + i;
+                const waveY = 320 + Math.sin((time + i) * 0.2) * 8;
+                if (i === 0) ctx.moveTo(waveX, waveY);
+                else ctx.lineTo(waveX, waveY);
+            }
+            ctx.stroke();
+            ctx.fillStyle = '#333';
+            ctx.font = '10px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('Continuous', 620, 350);
+            ctx.fillText('Monitoring', 620, 365);
+        }
+        
+        function drawAlertingSystem() {
+            // Alerting background
+            ctx.fillStyle = alertMode ? '#ffebee' : '#fff9c4';
+            ctx.fillRect(800, 50, 250, 500);
+            
+            // Alerting border
+            ctx.strokeStyle = alertMode ? '#f44336' : '#ff9800';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(800, 50, 250, 500);
+            
+            // Title
+            ctx.fillStyle = '#333';
+            ctx.font = 'bold 18px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('ALERTING SYSTEM', 925, 80);
+            
+            // SMS notification
+            drawNotification(820, 120, 'SMS', alertMode);
+            
+            // App notification
+            drawNotification(820, 200, 'App\nNotification', alertMode);
+            
+            // Email notification
+            drawNotification(820, 280, 'Email', alertMode);
+            
+            // Authorities notification
+            ctx.fillStyle = alertMode ? '#f44336' : '#666';
+            ctx.fillRect(820, 360, 80, 60);
+            ctx.fillStyle = 'white';
+            ctx.font = '10px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('Authorities /', 860, 380);
+            ctx.fillText('End Users', 860, 395);
+            
+            // Signal waves
+            if (alertMode) {
+                for (let i = 0; i < 3; i++) {
+                    ctx.strokeStyle = `rgba(244, 67, 54, ${1 - i * 0.3})`;
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(960, 390, 20 + i * 15 + (time % 30), 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+            }
+        }
+        
+        function drawNotification(x, y, text, isActive) {
+            // Notification box
+            ctx.fillStyle = isActive ? '#f44336' : '#ddd';
+            ctx.fillRect(x, y, 60, 50);
+            
+            // Notification text
+            ctx.fillStyle = 'white';
+            ctx.font = '10px Arial';
+            ctx.textAlign = 'center';
+            const lines = text.split('\n');
+            lines.forEach((line, i) => {
+                ctx.fillText(line, x + 30, y + 20 + i * 12);
+            });
+            
+            // Active indicator
+            if (isActive) {
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(x + 50, y + 10, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        
+        function drawConnections() {
+            // Wi-Fi/GSM transmission
+            ctx.strokeStyle = '#00aaff';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(330, 300);
+            ctx.lineTo(450, 300);
+            ctx.stroke();
+            
+            // Wi-Fi symbol
+            ctx.setLineDash([]);
+            for (let i = 0; i < 3; i++) {
+                ctx.beginPath();
+                ctx.arc(390, 300, 10 + i * 8, -Math.PI/4, -3*Math.PI/4, true);
+                ctx.stroke();
+            }
+            
+            // Labels
+            ctx.fillStyle = '#333';
+            ctx.font = '12px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('collect & transmit data', 390, 285);
+            ctx.fillText('wireless data upload', 390, 330);
+            ctx.fillText('Wi-Fi / GSM', 390, 345);
+            
+            // Cloud to alerting connection
+            ctx.strokeStyle = alertMode ? '#f44336' : '#ff9800';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.moveTo(730, 300);
+            ctx.lineTo(800, 300);
+            ctx.stroke();
+            
+            ctx.fillStyle = '#333';
+            ctx.fillText('send alerts on', 765, 285);
+            ctx.fillText('abnormal values', 765, 300);
+        }
+        
+        function updateSensorData() {
+            if (!isPlaying) return;
+            
+            if (alertMode) {
+                // Simulate alert conditions
+                ultrasonicValue = 3 + Math.sin(time * 0.1) * 4 + Math.random() * 2;
+                strainValue = 600 + Math.sin(time * 0.08) * 300 + Math.random() * 100;
+                vibrationValue = 12 + Math.sin(time * 0.12) * 8 + Math.random() * 3;
+            } else {
+                // Normal operation values
+                ultrasonicValue = 1 + Math.sin(time * 0.05) * 1 + Math.random() * 0.5;
+                strainValue = 200 + Math.sin(time * 0.03) * 100 + Math.random() * 50;
+                vibrationValue = 5 + Math.sin(time * 0.07) * 3 + Math.random() * 1;
+            }
+            
+            // Update UI displays
+            document.getElementById('ultrasonicValue').textContent = ultrasonicValue.toFixed(1);
+            document.getElementById('strainValue').textContent = strainValue.toFixed(0);
+            document.getElementById('vibrationValue').textContent = vibrationValue.toFixed(1);
+            
+            // Update reading status colors
+            updateReadingStatus('ultrasonicReading', ultrasonicValue > 5);
+            updateReadingStatus('strainReading', strainValue > 800);
+            updateReadingStatus('vibrationReading', vibrationValue > 15);
+        }
+        
+        function updateReadingStatus(elementId, isAlert) {
+            const element = document.getElementById(elementId);
+            element.className = 'reading ' + (isAlert ? 'danger' : 'normal');
+        }
+        
+        function createDataPackets() {
+            if (Math.random() < 0.1 && isPlaying) {
+                const packet = new DataPacket(330, 450, 450, 300, alertMode ? 'alert' : 'normal');
+                dataPackets.push(packet);
+            }
+            
+            if (alertMode && Math.random() < 0.15) {
+                const alertPacket = new DataPacket(730, 300, 800, 300, 'alert');
+                dataPackets.push(alertPacket);
+                
+                // Create alert notification
+                if (Math.random() < 0.05) {
+                    const notifications = ['Structure Alert', 'High Strain', 'Displacement Warning'];
+                    const notification = new AlertNotification(925, 500, notifications[Math.floor(Math.random() * notifications.length)]);
+                    alertNotifications.push(notification);
+                    alertCount++;
+                    document.getElementById('alertsValue').textContent = alertCount;
+                }
+            }
+        }
+        
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw main components
+            drawPillarSensors();
+            drawCloudPlatform();
+            drawAlertingSystem();
+            drawConnections();
+            
+            // Update and draw data packets
+            createDataPackets();
+            dataPackets.forEach((packet, index) => {
+                packet.update();
+                packet.draw();
+            });
+            
+            // Update and draw alert notifications
+            alertNotifications.forEach((notification, index) => {
+                notification.update();
+                notification.draw();
+                if (notification.isDead()) {
+                    alertNotifications.splice(index, 1);
+                }
+            });
+            
+            // Remove completed packets
+            dataPackets.splice(0, dataPackets.length, ...dataPackets.filter(packet => packet.progress < 0.95));
+            
+            updateSensorData();
+            
+            if (isPlaying) {
+                time++;
+                animationId = requestAnimationFrame(animate);
+            }
+        }
+        
+        // Event listeners
+        document.getElementById('playBtn').addEventListener('click', function() {
+            isPlaying = true;
+            this.classList.add('active');
+            document.getElementById('pauseBtn').classList.remove('active');
+            document.getElementById('systemStatus').textContent = 'Monitoring Active';
+            animate();
+        });
+        
+        document.getElementById('pauseBtn').addEventListener('click', function() {
+            isPlaying = false;
+            this.classList.add('active');
+            document.getElementById('playBtn').classList.remove('active');
+            document.getElementById('systemStatus').textContent = 'Paused';
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+            }
+        });
+        
+        document.getElementById('resetBtn').addEventListener('click', function() {
+            isPlaying = false;
+            alertMode = false;
+            time = 0;
+            alertCount = 0;
+            dataPackets.length = 0;
+            alertNotifications.length = 0;
+            
+            document.getElementById('playBtn').classList.remove('active');
+            document.getElementById('pauseBtn').classList.remove('active');
+            document.getElementById('alertBtn').classList.remove('active');
+            document.getElementById('systemStatus').textContent = 'System Reset';
+            document.getElementById('alertsValue').textContent = '0';
+            
+            // Reset all readings to normal
+            updateReadingStatus('ultrasonicReading', false);
+            updateReadingStatus('strainReading', false);
+            updateReadingStatus('vibrationReading', false);
+            
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+            }
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawPillarSensors();
+            drawCloudPlatform();
+            drawAlertingSystem();
+            drawConnections();
+        });
+        
+        document.getElementById('alertBtn').addEventListener('click', function() {
+            alertMode = !alertMode;
+            this.classList.toggle('active');
+            document.getElementById('systemStatus').textContent = alertMode ? 'ALERT MODE - Critical Values Detected' : 'Monitoring Active';
+        });
+        
+        // Initial draw
+        animate();
+    </script>
+</body>
+</html>
